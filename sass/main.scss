@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+#root {
+  width: 100vw;
+  height: 100vh;
+}
+
+.top-area, .bottom-area {
+  flex: 1;
+}
+
+.middle-area {
+  flex: 2;
+}
+
+.weight-0\.5 {
+  flex: 0.5;
+}
+
+.weight-1 {
+  flex: 1;
+}
+
+.weight-2 {
+  flex: 2;
+}
