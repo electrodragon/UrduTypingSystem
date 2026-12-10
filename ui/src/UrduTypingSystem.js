@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {english_letters} from "./datasets/english_letters";
 import {getPairsWhereKeysStartLike} from "./datasets/urdu_set";
 
@@ -19,30 +19,52 @@ const SHORTCUTS = [
     ['Ctrl + E', 'Switch to English mode'],
     ['/', 'Open the command palette'],
     ['Enter', 'Insert the selected hint'],
-    ['← / →', 'Move between hints'],
+    ['← / →', 'Move the cursor (between hints while commanding)'],
     ['Esc', 'Clear the command'],
-    ['Backspace', 'Delete the last word or character'],
-    ['Space', 'Insert a space'],
+    ['Backspace', 'Delete the selection or the previous character'],
+    ['Ctrl + A', 'Select all'],
+    ['Ctrl + C', 'Copy the selection (or all text when nothing is selected)'],
+    ['Ctrl + X', 'Cut the selection'],
+    ['Ctrl + V', 'Paste'],
     ['Ctrl + F', 'Toggle font (Noori / Kasheeda)'],
     ['Ctrl + =', 'Increase text size'],
     ['Ctrl + -', 'Decrease text size'],
     ['Ctrl + P', 'Increase padding'],
     ['Ctrl + Shift + P', 'Decrease padding'],
-    ['Ctrl + C', 'Copy the text'],
     ['Ctrl + ?', 'Show this shortcuts dialog'],
 ]
 
 const UrduTypingSystem = () => {
     const [isUrduMode, setIsUrduMode] = useState(true);
     const [typedCommand, setTypedCommand] = useState("");
-    const [words, setWords] = useState([])
+    const [text, setText] = useState("");
     const [hintsActiveIndex, setHintsActiveIndex] = useState(0);
     const [bodyTextSize, setBodyTextSize] = useState('text-3xl');
     const [paddingSize, setPaddingSize] = useState(paddingSizes[0]);
     const [currentFont, setCurrentFont] = useState('urdu-font-noori-regular');
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const textareaRef = useRef(null);
 
     const hints = typedCommand.length >= 2 ? getPairsWhereKeysStartLike(typedCommand.slice(1)) : []
+
+    const insertAtCursor = (value) => {
+        const el = textareaRef.current;
+
+        if (!el) {
+            setText((prev) => prev + value);
+            return;
+        }
+
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? start;
+        setText(el.value.slice(0, start) + value + el.value.slice(end));
+
+        const caret = start + value.length;
+        requestAnimationFrame(() => {
+            el.focus();
+            el.setSelectionRange(caret, caret);
+        });
+    };
 
     const handleKeyDown = (e) => {
 
@@ -64,7 +86,8 @@ const UrduTypingSystem = () => {
         console.log('IN ENG LETTER: ', english_letters.includes(e.key.toLowerCase()))
         console.log('TYPED CMD: ', typedCommand);
         console.log('STARTS WITH /:', typedCommand.startsWith("/"));
-        console.log('WORDS: ', words);
+
+        const commandActive = typedCommand.startsWith("/");
 
         if (e.ctrlKey && e.key === "u") {
             e.preventDefault();
@@ -116,89 +139,60 @@ const UrduTypingSystem = () => {
                 setPaddingSize(paddingSizes[sizeIndex - 1])
             }
         } else if (e.ctrlKey && e.key === 'c') {
-            e.preventDefault();
-            let textToCopy = '';
+            // Copy the whole text only when nothing is selected; otherwise the browser copies the selection.
+            const el = textareaRef.current;
 
-            words.forEach(([_, v]) => {
-                textToCopy += v
-            })
-
-            navigator.clipboard.writeText(textToCopy).then(() => {
-                console.log("Text copied to clipboard!");
-            }).catch((err) => {
-                console.error("Failed to copy text: ", err);
-            });
-        } else if (e.ctrlKey && e.key === 'v') {
-            navigator.clipboard.readText().then((clipboardText) => {
-                const text = [...clipboardText];
-
-                console.log(text); // Log the text or use it as needed
-            }).catch((err) => {
-                console.error('Failed to read clipboard: ', err);
-            });
-        } else if (e.key === '/') {
+            if (!el || el.selectionStart === el.selectionEnd) {
+                e.preventDefault();
+                navigator.clipboard.writeText(el ? el.value : '').then(() => {
+                    console.log("Text copied to clipboard!");
+                }).catch((err) => {
+                    console.error("Failed to copy text: ", err);
+                });
+            }
+        } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();
             setHintsActiveIndex(0);
             setTypedCommand('/')
-        } else if (english_letters.includes(e.key.toLowerCase())) {
-            e.preventDefault();
-
-            if (isUrduMode) {
-                if (typedCommand.startsWith("/")) {
-                    const newValue = `${typedCommand}${e.key}`;
-                    console.log(`New Value: ${newValue}`);
-                    setHintsActiveIndex(0);
-                    setTypedCommand(newValue);
-                }
-            } else {
-                setWords([...words, [e.key, e.key]])
-            }
-        } else if (e.key === 'Backspace') {
-            e.preventDefault();
-            setHintsActiveIndex(0);
-
-            if (typedCommand.startsWith('/')) {
-                setTypedCommand(typedCommand.slice(0, -1))  // Removes last character
-            } else {
-                const newWordsArray = [...words];
-                newWordsArray.pop();
-                setWords([...newWordsArray]);
-            }
-
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setHintsActiveIndex(0);
-
-            if (typedCommand.startsWith("/")) {
+        } else if (commandActive) {
+            if (e.key === 'Backspace') {
+                e.preventDefault();
+                setHintsActiveIndex(0);
+                setTypedCommand(typedCommand.slice(0, -1));  // Removes last character
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setHintsActiveIndex(0);
                 setTypedCommand("");
-            }
-        } else if (e.key === 'ArrowRight') {
-            e.preventDefault();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
 
-            if (typedCommand.startsWith("/") ) {
                 if (hints.length > 0 && hintsActiveIndex < (hints.length - 1)) {
                     setHintsActiveIndex(hintsActiveIndex + 1);
                 }
-            }
-        } else if (e.key === 'ArrowLeft') {
-            e.preventDefault();
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
 
-            if (typedCommand.startsWith("/") ) {
                 if (hints.length > 0 && hintsActiveIndex > 0) {
                     setHintsActiveIndex(hintsActiveIndex - 1);
                 }
-            }
-        } else if (e.key === 'Enter') {
-            e.preventDefault();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
 
-            if (typedCommand.startsWith("/") && hints.length > 0) {
                 if (hints.length > 0) {
-                    setWords([...words, [...hints[hintsActiveIndex]]])
+                    insertAtCursor(hints[hintsActiveIndex][1]);
                 }
+            } else if (e.key === ' ') {
+                e.preventDefault();
+            } else if (english_letters.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                e.preventDefault();
+                setHintsActiveIndex(0);
+                setTypedCommand(`${typedCommand}${e.key}`);
             }
-        } else if (e.key === ' ') {
-            setWords([...words, ['__space__', ' ']])
+        } else if (isUrduMode && english_letters.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            // Urdu mode: letters only feed the command palette, they are not typed into the text.
+            e.preventDefault();
         }
+        // Everything else (arrows, selection, copy/cut/paste, backspace, space, enter...) is handled natively by the textarea.
     };
 
     React.useEffect(() => {
@@ -207,26 +201,11 @@ const UrduTypingSystem = () => {
             window.removeEventListener("keydown", handleKeyDown);
         };
     }, [
-        typedCommand, isUrduMode, hintsActiveIndex, words, bodyTextSize, currentFont,
+        typedCommand, isUrduMode, hintsActiveIndex, bodyTextSize, currentFont,
         paddingSize, showShortcuts
     ]);
 
     return <div className="flex flex-col h-screen w-screen bg-gray-200">
-        <style>{`
-            @keyframes typing-cursor-blink {
-                0%, 49% { opacity: 1; }
-                50%, 100% { opacity: 0; }
-            }
-            .typing-cursor {
-                display: inline-block;
-                width: 2px;
-                height: 1em;
-                margin-inline-start: 2px;
-                vertical-align: text-bottom;
-                background-color: #111827;
-                animation: typing-cursor-blink 1s step-end infinite;
-            }
-        `}</style>
         <div className={'flex bg-gray-900 items-center gap-3 h-14'}>
             <div className={'h-full w-24 text-white border-r-2 border-blue-500 flex justify-center items-center'}>{isUrduMode ? 'Urdu' : 'English'}</div>
             <div className={'text-blue-500 text-2xl'}>{typedCommand}</div>
@@ -237,12 +216,14 @@ const UrduTypingSystem = () => {
                 Ctrl + ? · Shortcuts
             </button>
         </div>
-        <div className={`relative bg-yellow-300 h-full overflow-y-scroll ${paddingSize} custom-scrollbar ${currentFont} tracking-widest`}>
-            {words.map(([k, v], index) => (
-                <span key={index} className={`py-2 ${bodyTextSize}`}>{v}</span>
-            ))}
-            <span className={`typing-cursor ${bodyTextSize}`} aria-hidden="true" />
-        </div>
+        <textarea
+            ref={textareaRef}
+            autoFocus
+            spellCheck={false}
+            className={`flex-1 w-full resize-none border-0 bg-yellow-300 outline-none ${paddingSize} custom-scrollbar ${currentFont} tracking-widest ${bodyTextSize} leading-loose`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+        />
         {isUrduMode && hints.length > 0 && <div className={'absolute bottom-0 left-0 w-full hints-container bg-black/70 flex flex-wrap justify-center items-center gap-4 p-8'}>
             {hints.map(([k, v], index) => (
                 <div key={k} className={`w-40 h-40 bg-gray-800/70 hover:bg-gray-800 cursor-pointer ${index === hintsActiveIndex ? 'border-blue-400 border-4' : 'border-green-400 border-2'} flex flex-col`}>
