@@ -1,6 +1,7 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {english_letters} from "./datasets/english_letters";
 import {getPairsWhereKeysStartLike} from "./datasets/urdu_set";
+import {vocabulary} from "./datasets/vocabulary";
 
 const textSizes = [
     'text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl',
@@ -18,8 +19,9 @@ const SHORTCUTS = [
     ['Ctrl + U', 'Switch to Urdu mode'],
     ['Ctrl + E', 'Switch to English mode'],
     ['/', 'Open the command palette'],
-    ['Enter', 'Insert the selected hint'],
-    ['← / →', 'Move the cursor (between hints while commanding)'],
+    ['Enter', 'Insert the selected hint or word'],
+    ['↑ / ↓', 'Switch between the word and letter suggestions'],
+    ['← / →', 'Move inside the active suggestions (or the cursor)'],
     ['Esc', 'Clear the command'],
     ['Backspace', 'Delete the selection or the previous character'],
     ['Ctrl + A', 'Select all'],
@@ -38,7 +40,10 @@ const UrduTypingSystem = () => {
     const [isUrduMode, setIsUrduMode] = useState(true);
     const [typedCommand, setTypedCommand] = useState("");
     const [text, setText] = useState("");
+    const [caret, setCaret] = useState(0);
     const [hintsActiveIndex, setHintsActiveIndex] = useState(0);
+    const [wordActiveIndex, setWordActiveIndex] = useState(0);
+    const [activeTrail, setActiveTrail] = useState('letters');
     const [bodyTextSize, setBodyTextSize] = useState('text-3xl');
     const [paddingSize, setPaddingSize] = useState(paddingSizes[0]);
     const [currentFont, setCurrentFont] = useState('urdu-font-noori-regular');
@@ -46,6 +51,57 @@ const UrduTypingSystem = () => {
     const textareaRef = useRef(null);
 
     const hints = typedCommand.length >= 2 ? getPairsWhereKeysStartLike(typedCommand.slice(1)) : []
+
+    const wordContext = useMemo(() => {
+        const before = text.slice(0, caret);
+        const currentMatch = before.match(/(\S*)$/);
+        const current = currentMatch ? currentMatch[1] : '';
+        const start = before.length - current.length;
+        const previousMatch = before.slice(0, start).trimEnd().match(/(\S+)$/);
+        return { current, previous: previousMatch ? previousMatch[1] : '' };
+    }, [text, caret]);
+
+    const wordSuggestions = useMemo(() => {
+        const { current, previous } = wordContext;
+        const suggestions = [];
+        const seen = new Set();
+        const add = (word) => {
+            if (word && !seen.has(word) && suggestions.length < 8) {
+                seen.add(word);
+                suggestions.push(word);
+            }
+        };
+
+        if (current) {
+            // Complete the word that is being typed.
+            for (const word of vocabulary.words) {
+                if (word !== current && word.startsWith(current)) add(word);
+                if (suggestions.length >= 8) break;
+            }
+        } else if (previous && vocabulary.next[previous]) {
+            // Predict the next word after a finished word.
+            for (const word of vocabulary.next[previous]) add(word);
+        }
+
+        return suggestions;
+    }, [wordContext]);
+
+    const hasLetters = hints.length > 0;
+    const hasWords = wordSuggestions.length > 0;
+    const trail = hasLetters && hasWords ? activeTrail : (hasWords ? 'words' : 'letters');
+    const safeWordIndex = Math.min(wordActiveIndex, Math.max(wordSuggestions.length - 1, 0));
+
+    React.useEffect(() => {
+        setWordActiveIndex(0);
+    }, [wordSuggestions.join('\u0000')]);
+
+    const placeCaret = (el, position) => {
+        requestAnimationFrame(() => {
+            el.focus();
+            el.setSelectionRange(position, position);
+        });
+        setCaret(position);
+    };
 
     const insertAtCursor = (value) => {
         const el = textareaRef.current;
@@ -58,12 +114,27 @@ const UrduTypingSystem = () => {
         const start = el.selectionStart ?? el.value.length;
         const end = el.selectionEnd ?? start;
         setText(el.value.slice(0, start) + value + el.value.slice(end));
+        placeCaret(el, start + value.length);
+    };
 
-        const caret = start + value.length;
-        requestAnimationFrame(() => {
-            el.focus();
-            el.setSelectionRange(caret, caret);
-        });
+    const insertWordSuggestion = (word) => {
+        const el = textareaRef.current;
+
+        if (!el || !word) {
+            return;
+        }
+
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? start;
+        const before = el.value.slice(0, start);
+        const currentLength = (before.match(/(\S*)$/) || [''])[0].length;
+        const wordStart = start - currentLength;
+        const after = el.value.slice(end);
+        const separator = after.startsWith(' ') || after.startsWith('\n') || after === '' ? ' ' : '';
+        const inserted = word + separator;
+
+        setText(before.slice(0, wordStart) + inserted + after);
+        placeCaret(el, wordStart + inserted.length);
     };
 
     const handleKeyDown = (e) => {
@@ -82,13 +153,6 @@ const UrduTypingSystem = () => {
             return;
         }
 
-        console.log(e.key);
-        console.log('IN ENG LETTER: ', english_letters.includes(e.key.toLowerCase()))
-        console.log('TYPED CMD: ', typedCommand);
-        console.log('STARTS WITH /:', typedCommand.startsWith("/"));
-
-        const commandActive = typedCommand.startsWith("/");
-
         if (e.ctrlKey && e.key === "u") {
             e.preventDefault();
             if (!isUrduMode) {
@@ -102,7 +166,7 @@ const UrduTypingSystem = () => {
                 setIsUrduMode(false);
                 setTypedCommand("");
             }
-        } else if (e.ctrlKey && e.key === 'f') {
+        } else if (e.ctrlKey && e.code === 'KeyF') {
             e.preventDefault();
 
             if (currentFont === 'urdu-font-noori-regular') {
@@ -124,19 +188,17 @@ const UrduTypingSystem = () => {
             if (sizeIndex > 0) {
                 setBodyTextSize(textSizes[sizeIndex - 1])
             }
-        } else if (e.ctrlKey && e.key === 'p') {
+        } else if (e.ctrlKey && e.code === 'KeyP') {
+            // Same key for both directions: Shift decides. Independent of layout and caps lock.
             e.preventDefault();
             const sizeIndex = paddingSizes.indexOf(paddingSize);
 
-            if (sizeIndex < paddingSizes.length - 1) {
+            if (e.shiftKey) {
+                if (sizeIndex > 0) {
+                    setPaddingSize(paddingSizes[sizeIndex - 1])
+                }
+            } else if (sizeIndex < paddingSizes.length - 1) {
                 setPaddingSize(paddingSizes[sizeIndex + 1])
-            }
-        } else if (e.ctrlKey && e.key === 'P') {
-            e.preventDefault();
-            const sizeIndex = paddingSizes.indexOf(paddingSize);
-
-            if (sizeIndex > 0) {
-                setPaddingSize(paddingSizes[sizeIndex - 1])
             }
         } else if (e.ctrlKey && e.key === 'c') {
             // Copy the whole text only when nothing is selected; otherwise the browser copies the selection.
@@ -153,8 +215,41 @@ const UrduTypingSystem = () => {
         } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();
             setHintsActiveIndex(0);
+            setActiveTrail('letters');
             setTypedCommand('/')
-        } else if (commandActive) {
+        } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (hasLetters || hasWords)) {
+            e.preventDefault();
+
+            if (hasLetters && hasWords) {
+                setActiveTrail(trail === 'letters' ? 'words' : 'letters');
+            } else {
+                setActiveTrail(hasWords ? 'words' : 'letters');
+            }
+        } else if (e.key === 'Enter' && (hasLetters || hasWords)) {
+            e.preventDefault();
+
+            if (trail === 'words' && hasWords) {
+                insertWordSuggestion(wordSuggestions[safeWordIndex]);
+            } else if (hasLetters) {
+                insertAtCursor(hints[hintsActiveIndex] ? hints[hintsActiveIndex][1] : '');
+            }
+        } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (hasLetters || hasWords)) {
+            e.preventDefault();
+
+            if (trail === 'words' && hasWords) {
+                if (e.key === 'ArrowRight' && wordActiveIndex < wordSuggestions.length - 1) {
+                    setWordActiveIndex(wordActiveIndex + 1);
+                } else if (e.key === 'ArrowLeft' && wordActiveIndex > 0) {
+                    setWordActiveIndex(wordActiveIndex - 1);
+                }
+            } else if (hasLetters) {
+                if (e.key === 'ArrowRight' && hintsActiveIndex < hints.length - 1) {
+                    setHintsActiveIndex(hintsActiveIndex + 1);
+                } else if (e.key === 'ArrowLeft' && hintsActiveIndex > 0) {
+                    setHintsActiveIndex(hintsActiveIndex - 1);
+                }
+            }
+        } else if (typedCommand.startsWith("/")) {
             if (e.key === 'Backspace') {
                 e.preventDefault();
                 setHintsActiveIndex(0);
@@ -163,24 +258,6 @@ const UrduTypingSystem = () => {
                 e.preventDefault();
                 setHintsActiveIndex(0);
                 setTypedCommand("");
-            } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-
-                if (hints.length > 0 && hintsActiveIndex < (hints.length - 1)) {
-                    setHintsActiveIndex(hintsActiveIndex + 1);
-                }
-            } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-
-                if (hints.length > 0 && hintsActiveIndex > 0) {
-                    setHintsActiveIndex(hintsActiveIndex - 1);
-                }
-            } else if (e.key === 'Enter') {
-                e.preventDefault();
-
-                if (hints.length > 0) {
-                    insertAtCursor(hints[hintsActiveIndex][1]);
-                }
             } else if (english_letters.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 e.preventDefault();
                 setHintsActiveIndex(0);
@@ -193,15 +270,17 @@ const UrduTypingSystem = () => {
         // Everything else (arrows, selection, copy/cut/paste, backspace, space, enter...) is handled natively by the textarea.
     };
 
+    // Always dispatch to the latest handler, so fast key sequences can't hit stale state.
+    const handleKeyDownRef = useRef(handleKeyDown);
+    handleKeyDownRef.current = handleKeyDown;
+
     React.useEffect(() => {
-        window.addEventListener("keydown", handleKeyDown);
+        const listener = (e) => handleKeyDownRef.current(e);
+        window.addEventListener("keydown", listener);
         return () => {
-            window.removeEventListener("keydown", handleKeyDown);
+            window.removeEventListener("keydown", listener);
         };
-    }, [
-        typedCommand, isUrduMode, hintsActiveIndex, bodyTextSize, currentFont,
-        paddingSize, showShortcuts
-    ]);
+    }, []);
 
     return <div className="flex flex-col h-screen w-screen bg-gray-200">
         <div className={'flex bg-gray-900 items-center gap-3 h-14'}>
@@ -220,15 +299,33 @@ const UrduTypingSystem = () => {
             spellCheck={false}
             className={`flex-1 w-full resize-none border-0 bg-yellow-300 outline-none ${paddingSize} custom-scrollbar ${currentFont} tracking-widest ${bodyTextSize} leading-loose`}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+                setText(e.target.value);
+                setCaret(e.target.selectionStart);
+            }}
+            onSelect={(e) => setCaret(e.target.selectionStart)}
         />
-        {isUrduMode && hints.length > 0 && <div className={'absolute bottom-0 left-0 w-full hints-container bg-black/70 flex flex-wrap justify-center items-center gap-4 p-8'}>
-            {hints.map(([k, v], index) => (
-                <div key={k} className={`w-40 h-40 bg-gray-800/70 hover:bg-gray-800 cursor-pointer ${index === hintsActiveIndex ? 'border-blue-400 border-4' : 'border-green-400 border-2'} flex flex-col`}>
-                    <p className={`${currentFont} h-4/5 text-white ${index === hintsActiveIndex ? 'text-5xl' : 'text-3xl'} p-4`}>{v}</p>
-                    <span className={'h-1/5 text-white bg-gray-900 flex items-center px-1'}>{k}</span>
-                </div>
-            ))}
+        {isUrduMode && (hasWords || hasLetters) && <div className={'absolute bottom-0 left-0 w-full bg-black/60 flex flex-col gap-3 p-4'}>
+            {hasWords && <div className={'flex flex-wrap justify-center items-center gap-2'}>
+                {wordSuggestions.map((word, index) => (
+                    <button
+                        key={word}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => insertWordSuggestion(word)}
+                        className={`${currentFont} px-4 py-1 rounded bg-gray-800/80 hover:bg-gray-800 text-white text-2xl border-2 ${trail === 'words' && index === safeWordIndex ? 'border-blue-400' : 'border-green-400/60'}`}
+                    >
+                        {word}
+                    </button>
+                ))}
+            </div>}
+            {hasLetters && <div className={'flex flex-wrap justify-center items-center gap-3'}>
+                {hints.map(([k, v], index) => (
+                    <div key={k} className={`w-24 h-24 bg-gray-800/70 hover:bg-gray-800 cursor-pointer ${trail === 'letters' && index === hintsActiveIndex ? 'border-blue-400 border-4' : 'border-green-400 border-2'} flex flex-col`}>
+                        <p className={`${currentFont} h-4/5 text-white ${trail === 'letters' && index === hintsActiveIndex ? 'text-4xl' : 'text-2xl'} p-2`}>{v}</p>
+                        <span className={'h-1/5 text-white bg-gray-900 flex items-center px-1 text-sm'}>{k}</span>
+                    </div>
+                ))}
+            </div>}
         </div>}
         {showShortcuts && (
             <div
