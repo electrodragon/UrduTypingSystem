@@ -14,6 +14,24 @@ const paddingSizes = [
     'p-19', 'p-20', 'p-21', 'p-22', 'p-23', 'p-24', 'p-25', 'p-26', 'p-27'
 ]
 
+const SHORTCUTS = [
+    ['Ctrl + U', 'Switch to Urdu mode'],
+    ['Ctrl + E', 'Switch to English mode'],
+    ['/', 'Open the command palette'],
+    ['Enter', 'Insert the selected hint'],
+    ['← / →', 'Move between hints'],
+    ['Esc', 'Clear the command'],
+    ['Backspace', 'Delete the last word or character'],
+    ['Space', 'Insert a space'],
+    ['Ctrl + F', 'Toggle font (Noori / Kasheeda)'],
+    ['Ctrl + =', 'Increase text size'],
+    ['Ctrl + -', 'Decrease text size'],
+    ['Ctrl + P', 'Increase padding'],
+    ['Ctrl + Shift + P', 'Decrease padding'],
+    ['Ctrl + C', 'Copy the text'],
+    ['Ctrl + ?', 'Show this shortcuts dialog'],
+]
+
 const UrduTypingSystem = () => {
     const [isUrduMode, setIsUrduMode] = useState(true);
     const [typedCommand, setTypedCommand] = useState("");
@@ -22,10 +40,25 @@ const UrduTypingSystem = () => {
     const [bodyTextSize, setBodyTextSize] = useState('text-3xl');
     const [paddingSize, setPaddingSize] = useState(paddingSizes[0]);
     const [currentFont, setCurrentFont] = useState('urdu-font-noori-regular');
+    const [showShortcuts, setShowShortcuts] = useState(false);
 
     const hints = typedCommand.length >= 2 ? getPairsWhereKeysStartLike(typedCommand.slice(1)) : []
 
     const handleKeyDown = (e) => {
+
+        if (e.ctrlKey && (e.key === '?' || e.key === '/')) {
+            e.preventDefault();
+            setShowShortcuts((prev) => !prev);
+            return;
+        }
+
+        if (showShortcuts) {
+            e.preventDefault();
+            if (e.key === 'Escape') {
+                setShowShortcuts(false);
+            }
+            return;
+        }
 
         console.log(e.key);
         console.log('IN ENG LETTER: ', english_letters.includes(e.key.toLowerCase()))
@@ -175,18 +208,40 @@ const UrduTypingSystem = () => {
         };
     }, [
         typedCommand, isUrduMode, hintsActiveIndex, words, bodyTextSize, currentFont,
-        paddingSize
+        paddingSize, showShortcuts
     ]);
 
     return <div className="flex flex-col h-screen w-screen bg-gray-200">
+        <style>{`
+            @keyframes typing-cursor-blink {
+                0%, 49% { opacity: 1; }
+                50%, 100% { opacity: 0; }
+            }
+            .typing-cursor {
+                display: inline-block;
+                width: 2px;
+                height: 1em;
+                margin-inline-start: 2px;
+                vertical-align: text-bottom;
+                background-color: #111827;
+                animation: typing-cursor-blink 1s step-end infinite;
+            }
+        `}</style>
         <div className={'flex bg-gray-900 items-center gap-3 h-14'}>
             <div className={'h-full w-24 text-white border-r-2 border-blue-500 flex justify-center items-center'}>{isUrduMode ? 'Urdu' : 'English'}</div>
             <div className={'text-blue-500 text-2xl'}>{typedCommand}</div>
+            <button
+                className={'ml-auto mr-4 rounded border border-gray-600 px-2 py-1 text-xs text-gray-400 hover:border-blue-400 hover:text-blue-400'}
+                onClick={() => setShowShortcuts(true)}
+            >
+                Ctrl + ? · Shortcuts
+            </button>
         </div>
         <div className={`relative bg-yellow-300 h-full overflow-y-scroll ${paddingSize} custom-scrollbar ${currentFont} tracking-widest`}>
             {words.map(([k, v], index) => (
                 <span key={index} className={`py-2 ${bodyTextSize}`}>{v}</span>
             ))}
+            <span className={`typing-cursor ${bodyTextSize}`} aria-hidden="true" />
         </div>
         {isUrduMode && hints.length > 0 && <div className={'absolute bottom-0 left-0 w-full hints-container bg-black/70 flex flex-wrap justify-center items-center gap-4 p-8'}>
             {hints.map(([k, v], index) => (
@@ -196,6 +251,40 @@ const UrduTypingSystem = () => {
                 </div>
             ))}
         </div>}
+        {showShortcuts && (
+            <div
+                className={'fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4'}
+                onClick={() => setShowShortcuts(false)}
+            >
+                <div
+                    className={'w-full max-w-lg overflow-hidden rounded-lg border border-gray-700 bg-gray-900 text-gray-100 shadow-2xl'}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className={'flex items-center justify-between border-b border-gray-700 px-5 py-3'}>
+                        <h2 className={'text-lg font-bold text-blue-400'}>Keyboard Shortcuts</h2>
+                        <button
+                            className={'text-2xl leading-none text-gray-400 hover:text-white'}
+                            onClick={() => setShowShortcuts(false)}
+                        >
+                            ×
+                        </button>
+                    </div>
+                    <dl className={'max-h-[70vh] overflow-y-auto custom-scrollbar px-5 py-3 text-sm'}>
+                        {SHORTCUTS.map(([keys, description]) => (
+                            <div key={keys} className={'flex items-center justify-between gap-4 border-b border-gray-800 py-1.5 last:border-0'}>
+                                <dt className={'text-gray-300'}>{description}</dt>
+                                <dd className={'flex shrink-0 gap-1'}>
+                                    {keys.split(' + ').map((key) => (
+                                        <kbd key={key} className={'rounded border border-gray-600 bg-gray-800 px-1.5 py-0.5 font-mono text-xs text-gray-200'}>{key}</kbd>
+                                    ))}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <p className={'border-t border-gray-700 px-5 py-2 text-xs text-gray-500'}>Press Ctrl + ? or Esc to close</p>
+                </div>
+            </div>
+        )}
     </div>
 }
 
