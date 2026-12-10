@@ -181,8 +181,6 @@ const UrduTypingSystem = () => {
                 if (hints.length > 0) {
                     insertAtCursor(hints[hintsActiveIndex][1]);
                 }
-            } else if (e.key === ' ') {
-                e.preventDefault();
             } else if (english_letters.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 e.preventDefault();
                 setHintsActiveIndex(0);
