@@ -1,10 +1,6 @@
 import React, { useState } from "react";
-
-const english_letters = [
-    `a`, `b`, `c`, `d`, `e`, `f`, `g`, `h`, `i`, `j`, `k`, `l`, `m`, `n`, `o`, `p`, `q`, `r`, `s`, `t`, `u`, `v`,
-    `w`, `x`, `y`, `z`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `0`, '`', `!`, `@`, `#`, `$`, `%`, `^`, `&`,
-    `*`, `(`, `)`, `-`, `_`, `+`, `=`, `{`, `}`, `[`, `]`, `\\`, `|`, `:`, `;`, `'`, `"`, `,`, `<`, `.`, `>`, `/`, `?`
-];
+import {english_letters} from "./datasets/english_letters";
+import {getPairsWhereKeysStartLike} from "./datasets/urdu_set";
 
 const textSizes = [
     'text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl',
@@ -18,60 +14,6 @@ const paddingSizes = [
     'p-19', 'p-20', 'p-21', 'p-22', 'p-23', 'p-24', 'p-25', 'p-26', 'p-27'
 ]
 
-
-const urdu_set = {
-    "alif": "ا",
-    "alif_mada": "آ",
-    "bay": "ب",
-    "pay": "پ",
-    "tay": "ت",
-    "ttay": "ٹ",
-    "saay": "ث",
-    "jeem": "ج",
-    "chay": "چ",
-    "hay": "ح",
-    "khay": "خ",
-    "dal": "د",
-    "Dal": "ڈ",
-    "zal": "ذ",
-    "ray": "ر",
-    "araay": "ڑ",
-    "zay": "ز",
-    "say": "ژ",
-    "seen": "س",
-    "sheen": "ش",
-    "suad": "ص",
-    "zuad": "ض",
-    "toay": "ط",
-    "zoay": "ظ",
-    "ain": "ع",
-    "ghain": "غ",
-    "fay": "ف",
-    "qaf": "ق",
-    "kaf": "ک",
-    "gaf": "گ",
-    "lam": "ل",
-    "meem": "م",
-    "noon": "ن",
-    "noon_ghunna": "ں",
-    "wow": "و",
-    "hay_choti": "ھ",
-    "hay_gol": "ہ",
-    "hamza": "ء",
-    "ye": "ی",
-    "Ye": "ے",
-    "ye_baree": "ي",
-    "teh_marbuta": "ۃ",
-    "hamza_hey": "ۂ",
-    "hamza_ye": "ئ",
-    "hamza_wow": "ؤ",
-    "hamza_meem": "مٔ",
-    "hamza_bari_yay": "ۓ",
-    "full_stop": "۔",
-    "comma": "،",
-    "question_mark": "؟",
-}
-
 const UrduTypingSystem = () => {
     const [isUrduMode, setIsUrduMode] = useState(true);
     const [typedCommand, setTypedCommand] = useState("");
@@ -81,17 +23,7 @@ const UrduTypingSystem = () => {
     const [paddingSize, setPaddingSize] = useState(paddingSizes[0]);
     const [currentFont, setCurrentFont] = useState('urdu-font-noori-regular');
 
-    const hints = [];
-
-    if (typedCommand !== '' && typedCommand.length >= 2) {
-        const comparePayload = typedCommand.slice(1).toLowerCase();
-
-        for (const k in urdu_set) {
-            if (k.toLowerCase().startsWith(comparePayload)) {
-                hints.push([k, urdu_set[k]])
-            }
-        }
-    }
+    const hints = typedCommand.length >= 2 ? getPairsWhereKeysStartLike(typedCommand.slice(1)) : []
 
     const handleKeyDown = (e) => {
 
@@ -162,6 +94,14 @@ const UrduTypingSystem = () => {
                 console.log("Text copied to clipboard!");
             }).catch((err) => {
                 console.error("Failed to copy text: ", err);
+            });
+        } else if (e.ctrlKey && e.key === 'v') {
+            navigator.clipboard.readText().then((clipboardText) => {
+                const text = [...clipboardText];
+
+                console.log(text); // Log the text or use it as needed
+            }).catch((err) => {
+                console.error('Failed to read clipboard: ', err);
             });
         } else if (e.key === '/') {
             e.preventDefault();
@@ -258,123 +198,5 @@ const UrduTypingSystem = () => {
         </div>}
     </div>
 }
-
-// const UUrduTypingSystem = () => {
-//     const urduDataset = {
-//         alif: "ا",
-//         alif_mada: "آ",
-//         bay: "ب",
-//         pay: "پ",
-//         tay: "ت",
-//     };
-//
-//     const [isUrduMode, setIsUrduMode] = useState(true);
-//     const [urduText, setUrduText] = useState([]);
-//     const [typedCommand, setTypedCommand] = useState("");
-//     const [suggestions, setSuggestions] = useState([]);
-//     const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(0);
-//
-//     const toggleMode = (e) => {
-//         if (e.ctrlKey && e.key === "u") {
-//             e.preventDefault();
-//             setIsUrduMode(true);
-//         } else if (e.ctrlKey && e.key === "e") {
-//             e.preventDefault();
-//             setIsUrduMode(false);
-//         }
-//     };
-//
-//     const handleKeyDown = (e) => {
-//         if (e.key === "/") {
-//             setTypedCommand("/");
-//             setSuggestions([]);
-//             setSelectedSuggestionIndex(0);
-//         } else if (e.key === "Backspace") {
-//             setTypedCommand((prev) => prev.slice(0, -1));
-//         } else if (isUrduMode && /^[a-zA-Z]$/.test(e.key)) {
-//             const char = e.key.toLowerCase();
-//             const updatedCommand = typedCommand + char;
-//             setTypedCommand(updatedCommand);
-//
-//             const filteredSuggestions = Object.keys(urduDataset).filter((key) =>
-//                 key.startsWith(updatedCommand)
-//             );
-//             setSuggestions(filteredSuggestions);
-//             setSelectedSuggestionIndex(0);
-//         } else if (isUrduMode && e.key === "Enter") {
-//             if (typedCommand.trim()) {
-//                 setUrduText((prev) => [...prev, typedCommand]);
-//                 setTypedCommand("");
-//                 setSuggestions([]);
-//             }
-//         }
-//     };
-//
-//
-//     return (
-//         <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-black via-gray-900 to-gray-800 text-white">
-//             {/* Top Portion */}
-//             <div className="flex-1 flex flex-col border-b-4 border-gray-700">
-//                 {/* Scrollable Text */}
-//                 <div className="flex-1 overflow-y-auto p-4 custom-scrollbar bg-gray-900">
-//                     <div className="urdu-font-noori-kasheeda text-2xl">
-//                         {urduText.map((text, index) => (
-//                             <span key={index} className="block mb-2">
-//                                 {text}
-//                             </span>
-//                         ))}
-//                     </div>
-//                 </div>
-//                 {/* Copy Button */}
-//                 <div className="bg-gray-800 border-t-4 border-gray-700 p-4">
-//                     <button
-//                         onClick={() =>
-//                             navigator.clipboard
-//                                 .writeText(urduText.join(" "))
-//                                 .then(() => alert("Urdu text copied to clipboard!"))
-//                         }
-//                         className="w-full bg-gray-700 text-white py-2 text-lg font-bold uppercase hover:bg-gray-600"
-//                     >
-//                         Copy
-//                     </button>
-//                 </div>
-//             </div>
-//
-//             {/* Bottom Portion */}
-//             <div className="flex-1 flex flex-col">
-//                 {/* Mode Indicator */}
-//                 <div className="flex items-center justify-center text-xl font-bold bg-gray-900 border-b-4 border-gray-700 py-4 uppercase tracking-wider">
-//                     {isUrduMode ? "Urdu Mode" : "English Mode"}
-//                 </div>
-//
-//                 {/* Suggestions */}
-//                 <div className="flex-1 grid grid-cols-4 gap-2 p-4 bg-gray-800 border-b-4 border-gray-700">
-//                     {isUrduMode &&
-//                         suggestions.map((key, index) => (
-//                             <div
-//                                 key={key}
-//                                 className={`p-4 bg-gray-700 text-white border-2 border-gray-600 ${
-//                                     index === selectedSuggestionIndex
-//                                         ? "border-blue-500"
-//                                         : ""
-//                                 } text-center cursor-pointer flex flex-col`}
-//                             >
-//                                 <span className="text-sm font-mono">{key}</span>
-//                                 <span className="text-2xl font-extrabold mt-1">
-//                                     {urduDataset[key]}
-//                                 </span>
-//                             </div>
-//                         ))}
-//                 </div>
-//
-//                 {/* Command Mode */}
-//                 <div className="flex items-center justify-center text-lg bg-gray-900 text-yellow-400 py-4 tracking-wider">
-//                     Command:{" "}
-//                     <span className="text-yellow-300 ml-2">{typedCommand}</span>
-//                 </div>
-//             </div>
-//         </div>
-//     );
-// };
 
 export default UrduTypingSystem;
